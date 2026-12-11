@@ -162,7 +162,7 @@ class InstallerService:
             if not self.ask_phone_step('Reuse saved Apple session?',
                 'This session used a community macOS metadata service (mac-ani.jkcoxson.com or a similar fallback server) for authentication metadata. Reusing it enables that provider for this setup session. '
                 'It receives a random identifier, provisioning blobs and your IP address, never Apple account tokens, passwords or verification codes. '
-                'Cancel to sign in locally instead.'):
+                'Cancel to sign in again instead.'):
                 return
             from remote_anisette import enable
             self.mac_metadata = enable(gsa, consent=True)
