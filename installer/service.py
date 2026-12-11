@@ -163,7 +163,7 @@ class InstallerService:
         from ipaside_engine import gsa, paths
         if data.get('remote'):
             if not self.ask_phone_step('Reuse saved Apple session?',
-                'This session used mac-ani.jkcoxson.com for authentication metadata. Reusing it enables that provider for this setup session. '
+                'This session used a community macOS metadata service (mac-ani.jkcoxson.com or a similar fallback server) for authentication metadata. Reusing it enables that provider for this setup session. '
                 'It receives a random identifier, provisioning blobs and your IP address, never Apple account tokens, passwords or verification codes. '
                 'Cancel to sign in locally instead.'):
                 return
@@ -316,8 +316,10 @@ class InstallerService:
                 if clear is not None:
                     clear()
                 from local_macos_metadata import LocalMetadataError
-                eligible = isinstance(error, LocalMetadataError) or (
-                    isinstance(error, AuthenticationStageError) and any(code in str(error) for code in ('-80045', '-80046', '-23782')))
+                # Apple keeps changing which numeric/HTTP code it rejects anisette data with
+                # (-80045, then HTTP 503, then HTTP 403...), so any failed authentication stage
+                # is eligible for the alternate-provider offer rather than chasing each new code.
+                eligible = isinstance(error, (LocalMetadataError, AuthenticationStageError))
                 if sys.platform in ('win32', 'darwin') and eligible and not self.remote_metadata_enabled:
                     # These exception types contain only fixed stages and numeric codes.
                     # Keep the native failure visible even when fallback is accepted.
@@ -325,7 +327,7 @@ class InstallerService:
                     self.emit(local_failure)
                     if self.ask_phone_step('Try macOS authentication metadata?',
                         local_failure + '\n\nAn optional remote Mac metadata provider may help.\n\n'
-                        'mac-ani.jkcoxson.com receives a random device identifier, provisioning blobs and your IP address. '
+                        'A community macOS metadata server (mac-ani.jkcoxson.com, or an alternate one if it is unreachable) receives a random device identifier, provisioning blobs and your IP address. '
                         'Your Apple email, password, verification code, account token and signing key are never sent to it. '
                         'Apple may list this sign-in as a Mac device in your account. Closing setup clears in-memory data; an optionally saved session remains encrypted until expiry or Sign out. This does not remove that Apple Account entry. '
                         'Metadata is kept only while setup is open.\n\n'

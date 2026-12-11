@@ -22,7 +22,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: pwnapplehat/iPASide
-          ref: 6d86605d0e5291e9d3dbd82a4b9aabe2901d2c93
+          ref: 9fff2536aab2a25ecb9318cc4270dc5a54b4dbeb
           path: Vendor/iPASide
           persist-credentials: false
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262

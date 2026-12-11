@@ -14,6 +14,14 @@ from urllib.parse import urlsplit
 import requests
 
 ORIGIN = 'https://mac-ani.jkcoxson.com'
+# The three Mac anisette-v3 servers iPASide (the engine this installer embeds) and
+# SideStore both settled on as reliable, tried in order if ORIGIN does not answer.
+# See https://github.com/SideStore/anisette-servers and ipaside_engine/anisette_remote.py.
+ORIGINS = (
+    ORIGIN,
+    'https://new.ani.sidestore.io',
+    'https://ani3.stikstore.app',
+)
 LIMIT = 1024 * 1024
 
 
@@ -37,7 +45,7 @@ def request(url, *, payload=None, headers=None, apple=False):
         apple_url(url)
         from ipaside_engine import tls
         verify = tls.ca_bundle()
-    elif url not in (ORIGIN + '/v3/client_info', ORIGIN + '/v3/get_headers'):
+    elif not any(url == origin + path for origin in ORIGINS for path in ('/v3/client_info', '/v3/get_headers')):
         raise RuntimeError('Unexpected metadata endpoint.')
     with requests.Session() as session:
         session.trust_env = False
@@ -58,6 +66,21 @@ class MacMetadata:
         self.identifier = uuid.uuid4()
         self.blob = None
         self.info = None
+        self.origin = ORIGIN
+
+    def _resolve_origin(self):
+        """Try each known anisette-v3 server in turn; keep the first that answers."""
+        last_error = RuntimeError('No anisette server answered.')
+        for origin in ORIGINS:
+            try:
+                info = json.loads(request(origin + '/v3/client_info'))
+                if 'Mac' not in value(info, 'client_info'):
+                    raise RuntimeError('Expected a macOS metadata provider.')
+                self.origin, self.info = origin, info
+                return
+            except Exception as error:
+                last_error = error
+        raise last_error
 
     def _base(self):
         return {
@@ -81,7 +104,7 @@ class MacMetadata:
         start = apple_url(lookup['midStartProvisioning'])
         finish = apple_url(lookup['midFinishProvisioning'])
         spim = value(self._apple(start, {}), 'spim')
-        with connect('wss://mac-ani.jkcoxson.com/v3/provisioning_session', proxy=None,
+        with connect(f'wss://{urlsplit(self.origin).hostname}/v3/provisioning_session', proxy=None,
                      open_timeout=20, close_timeout=5, max_size=LIMIT) as socket:
             def receive(expected):
                 message = json.loads(socket.recv(timeout=30))
@@ -104,13 +127,11 @@ class MacMetadata:
     def headers(self):
         try:
             if self.info is None:
-                self.info = json.loads(request(ORIGIN + '/v3/client_info'))
-                if 'Mac' not in value(self.info, 'client_info'):
-                    raise RuntimeError('Expected a macOS metadata provider.')
+                self._resolve_origin()
             if self.blob is None:
                 self._provision()
             payload = json.dumps({'identifier': base64.b64encode(self.identifier.bytes).decode(), 'adi_pb': self.blob}).encode()
-            data = json.loads(request(ORIGIN + '/v3/get_headers', payload=payload, headers={'Content-Type': 'application/json'}))
+            data = json.loads(request(self.origin + '/v3/get_headers', payload=payload, headers={'Content-Type': 'application/json'}))
             result = self._base()
             for key in ('X-Apple-I-MD', 'X-Apple-I-MD-M', 'X-Apple-I-MD-RINFO'):
                 result[key] = value(data, key)
@@ -128,9 +149,7 @@ def enable(gsa, *, consent=False):
     if consent is not True or sys.platform not in ('win32', 'darwin'):
         raise RuntimeError('Remote metadata requires explicit consent for this setup session.')
     provider = MacMetadata()
-    provider.info = json.loads(request(ORIGIN + '/v3/client_info'))
-    if 'Mac' not in value(provider.info, 'client_info'):
-        raise RuntimeError('Expected a macOS metadata provider.')
+    provider._resolve_origin()
     if sys.platform == 'darwin':
         # Server currently describes macOS 10.12.6, rejected by some accounts.
         # Host description is independent of the provider's provisioned UUID/blob.

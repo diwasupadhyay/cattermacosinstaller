@@ -27,8 +27,13 @@ def authentication_stages(gsa):
                 match = re.search(r'Apple error (-?\d{1,8})(?=:)', str(error))
                 http = re.search(r'HTTP (\d{3})\b', str(error))
                 detail = ('Apple error ' + match[1]) if match else ('HTTP ' + http[1]) if http else 'request failed'
+                # Apple's GSA servers return a bare 503 (no "Apple error N:" body) both when they are
+                # genuinely busy and when the device identity they were sent is stale; either way the
+                # fix is the same for the user, so this is the hint to show.
+                hint = (' Apple\'s sign-in service often returns this when it is temporarily busy; '
+                        'wait a few minutes and try again.') if http and http[1] == '503' else ''
                 raise AuthenticationStageError(f'Sign-in stopped during {stage} ({detail}). '
-                                   'No sign-in was confirmed. Keep the installed app; do not revoke certificates.') from None
+                                   'No sign-in was confirmed. Keep the installed app; do not revoke certificates.' + hint) from None
         return call
     try:
         for name, stage in names.items():

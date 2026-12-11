@@ -30,6 +30,18 @@ class MetadataTests(unittest.TestCase):
         self.assertEqual(send.call_args.args[0], ORIGIN + '/v3/get_headers')
         self.assertEqual(set(json.loads(send.call_args.kwargs['payload'])), {'identifier', 'adi_pb'})
 
+    def test_falls_back_to_next_server_when_first_is_unreachable(self):
+        from remote_anisette import ORIGINS
+        good_info = json.dumps({'client_info': '<Mac> <AuthKit>', 'user_agent': 'akd/test'}).encode()
+        def fake_request(url, **kwargs):
+            if url.startswith(ORIGINS[0]):
+                raise RuntimeError('unreachable')
+            return good_info
+        with patch('remote_anisette.request', side_effect=fake_request):
+            provider = MacMetadata()
+            provider._resolve_origin()
+        self.assertEqual(provider.origin, ORIGINS[1])
+
     def test_error_body_is_never_shown(self):
         with patch('remote_anisette.request', side_effect=RuntimeError('private-payload')):
             with self.assertRaises(RuntimeError) as caught:
