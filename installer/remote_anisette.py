@@ -83,9 +83,18 @@ class MacMetadata:
         raise last_error
 
     def _base(self):
+        client_info, user_agent = value(self.info, 'client_info'), value(self.info, 'user_agent')
+        from ipaside_engine import anisette
+        if anisette.newer_mac_identity_active():
+            # Every public anisette-v3 server reports "Mac OS X 10.12.6", which Apple
+            # rejects with -23782 for accounts needing macOS 10.13+. The engine's own
+            # anisette.get_headers() already carries this fix for its default provider;
+            # this mirrors it so our own fallback provider self-heals the same way
+            # once gsa.py's -23782 handler in _authenticate_once() flips the flag.
+            client_info, user_agent = anisette.NEWER_MAC_CLIENT_INFO, anisette.NEWER_MAC_USER_AGENT
         return {
-            'X-MMe-Client-Info': value(self.info, 'client_info'),
-            'User-Agent': value(self.info, 'user_agent'),
+            'X-MMe-Client-Info': client_info,
+            'User-Agent': user_agent,
             'X-Mme-Device-Id': str(self.identifier).upper(),
             'X-Apple-I-MD-LU': base64.b64encode(hashlib.sha256(self.identifier.bytes).hexdigest().upper().encode()).decode(),
             'X-Apple-I-Client-Time': datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
@@ -133,6 +142,10 @@ class MacMetadata:
             payload = json.dumps({'identifier': base64.b64encode(self.identifier.bytes).decode(), 'adi_pb': self.blob}).encode()
             data = json.loads(request(self.origin + '/v3/get_headers', payload=payload, headers={'Content-Type': 'application/json'}))
             result = self._base()
+            # gsa.py's actual outgoing User-Agent comes from anisette.gsa_user_agent()
+            # (module state), never from this dict, so it must be kept in sync here too.
+            from ipaside_engine import anisette
+            anisette._remote_user_agent = result['User-Agent']
             for key in ('X-Apple-I-MD', 'X-Apple-I-MD-M', 'X-Apple-I-MD-RINFO'):
                 result[key] = value(data, key)
             for key in ('X-Apple-I-MD', 'X-Apple-I-MD-M'):
@@ -150,8 +163,9 @@ def enable(gsa, *, consent=False):
         raise RuntimeError('Remote metadata requires explicit consent for this setup session.')
     provider = MacMetadata()
     provider._resolve_origin()
-    agent = value(provider.info, 'user_agent')
     # Keep one provider for login AND provisioning; never mix device identities.
+    # headers() keeps anisette._remote_user_agent in sync, which is what gsa.py's
+    # own request code actually reads; gsa._GS_USER_AGENT is only its unreachable
+    # fallback once that happens, so nothing needs setting here.
     gsa.anisette.get_headers = provider.headers
-    gsa._GS_USER_AGENT = agent
     return provider
