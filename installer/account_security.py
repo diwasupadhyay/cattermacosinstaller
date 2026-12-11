@@ -30,8 +30,18 @@ def authentication_stages(gsa):
                 # Apple's GSA servers return a bare 503 (no "Apple error N:" body) both when they are
                 # genuinely busy and when the device identity they were sent is stale; either way the
                 # fix is the same for the user, so this is the hint to show.
-                hint = (' Apple\'s sign-in service often returns this when it is temporarily busy; '
-                        'wait a few minutes and try again.') if http and http[1] == '503' else ''
+                if http and http[1] == '503':
+                    hint = (' Apple\'s sign-in service often returns this when it is temporarily busy; '
+                            'wait a few minutes and try again.')
+                elif match and match[1] == '-23782':
+                    # ipaside_engine.anisette already retries this once with a known-good
+                    # newer Mac identity before giving up; seeing this means Apple rejected
+                    # that one too, which is this account, not a password or network issue.
+                    hint = (' This Apple Account requires a newer Mac identity than any '
+                            'available sign-in method could present to Apple. This is not '
+                            'a password or network problem, and retrying will not change it.')
+                else:
+                    hint = ''
                 raise AuthenticationStageError(f'Sign-in stopped during {stage} ({detail}). '
                                    'No sign-in was confirmed. Keep the installed app; do not revoke certificates.' + hint) from None
         return call

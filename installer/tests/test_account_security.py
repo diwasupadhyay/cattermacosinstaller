@@ -53,6 +53,19 @@ class AuthenticationStageTests(unittest.TestCase):
                 self.assertNotIn('password', str(caught.exception))
             self.assertIs(getattr(api, failing), original)
 
+    def test_newer_mac_identity_still_refused_gets_an_account_level_hint(self):
+        from account_security import authentication_stages
+        api = SimpleNamespace(**{name: Mock(return_value=True) for name in ['_submit_trusted', '_submit_sms', '_authenticate_once', '_fetch_app_token']})
+        api._authenticate_once.side_effect = RuntimeError(
+            'Apple error -23782: this Apple Account needs a Mac with macOS 10.13 or later, '
+            'and Apple still refused the newer Mac identity iPASide then tried. Nothing is wrong with your password.')
+        with authentication_stages(api):
+            with self.assertRaises(RuntimeError) as caught:
+                api._authenticate_once()
+            self.assertIn('-23782', str(caught.exception))
+            self.assertIn('requires a newer Mac identity', str(caught.exception))
+            self.assertNotIn('iPASide then tried', str(caught.exception))
+
     def test_success_is_returned_unchanged(self):
         from account_security import authentication_stages
         api = SimpleNamespace(**{name: Mock(return_value={'ok': True}) for name in ['_submit_trusted', '_submit_sms', '_authenticate_once', '_fetch_app_token']})
