@@ -22,7 +22,6 @@ final class SetupModel: ObservableObject {
     @Published var failed = false
     @Published var prompt: SetupPrompt?
     @Published var statusTitle = "Getting ready"
-    @Published var authenticationMethod = "Local Mac"
     private var userOperation = false
 
     private var process: Process?
@@ -44,7 +43,6 @@ final class SetupModel: ObservableObject {
         ipaName = "No app selected"
         step = 0
         prompt = nil
-        authenticationMethod = "Local Mac"
         userOperation = false
     }
 
@@ -66,7 +64,6 @@ final class SetupModel: ObservableObject {
         userOperation = true
         report("Remote Mac metadata enabled. Enter your password and sign in again.")
         precondition(!failed && statusTitle == "Fallback ready" && !signedIn)
-        precondition(authenticationMethod == "Remote Mac (approved)")
         report("Signed in. Click Continue to choose your IPA.")
         precondition(statusTitle == "Apple Account connected")
         clearEngineState()
@@ -148,7 +145,6 @@ final class SetupModel: ObservableObject {
             statusTitle = "Apple needs a pause"
             status = "Apple temporarily limited sign-in requests. Wait before trying again; repeated attempts may prolong the limit. Your installed app is unchanged."
         } else if text.contains("Remote Mac metadata enabled") {
-            authenticationMethod = "Remote Mac (approved)"
             statusTitle = "Fallback ready"
             status = "Enter your password and sign in again. Switching methods has not signed you in."
         } else if text.contains("Signed in. Click Continue") {
@@ -311,7 +307,7 @@ struct PromptView: View {
             }
             HStack {
                 Spacer()
-                Button(prompt.title.contains("metadata") ? "Keep local method" : "Cancel") { code = ""; model.reply(nil) }.keyboardShortcut(.cancelAction)
+                Button(prompt.title.contains("metadata") ? "Keep current method" : "Cancel") { code = ""; model.reply(nil) }.keyboardShortcut(.cancelAction)
                 Button((prompt.kind == "code" || prompt.kind == "access") ? "Verify" : prompt.kind == "certificates" ? "Review replacement" : "Continue") {
                     let answer: Any
                     if (prompt.kind == "code" || prompt.kind == "access") { answer = code }
@@ -346,6 +342,7 @@ struct SetupButtonStyle: ButtonStyle {
 struct SetupView: View {
     @ObservedObject var model: SetupModel
     @State private var showDetails = false
+    @State private var showPassword = false
     private let steps = ["Apple Account", "Choose app", "Install & prepare"]
 
     private var title: String {
@@ -462,16 +459,20 @@ struct SetupView: View {
             Button("Enter invitation code") { model.send(["op": "activate"]) }.disabled(!model.ready || model.busy)
         } else if model.step == 0 {
             Text("Sign in directly to Apple to sign Catter for your iPhone.").foregroundStyle(.secondary)
-            Label("Authentication: " + model.authenticationMethod, systemImage: "desktopcomputer")
-                .font(.caption).foregroundStyle(.secondary)
             TextField("Apple Account email", text: $model.email).textFieldStyle(.roundedBorder)
                 .disabled(model.signedIn || model.busy)
-            SecureField("Password", text: $model.password).textFieldStyle(.roundedBorder)
-                .disabled(model.signedIn || model.busy).onSubmit { model.login() }
+            HStack {
+                Group {
+                    if showPassword {
+                        TextField("Password", text: $model.password)
+                    } else {
+                        SecureField("Password", text: $model.password)
+                    }
+                }.textFieldStyle(.roundedBorder).disabled(model.signedIn || model.busy).onSubmit { model.login() }
+                Button(showPassword ? "Hide" : "Show") { showPassword.toggle() }.disabled(model.signedIn || model.busy)
+            }
             Button(model.signedIn ? "Signed in" : "Sign in to Apple") { model.login() }
                 .disabled(!model.ready || model.busy || model.signedIn || model.email.isEmpty || model.password.isEmpty)
-            Text("Uses this Mac's local authentication first. If it fails, setup can offer a remote provider with your permission.")
-                .font(.caption).foregroundStyle(.secondary)
         } else if model.step == 1 {
             Image(systemName: "app.badge").font(.system(size: 38)).foregroundStyle(.secondary)
             Text(model.ipaName).font(.title3.weight(.medium))

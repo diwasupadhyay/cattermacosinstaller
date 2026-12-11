@@ -150,11 +150,6 @@ def enable(gsa, *, consent=False):
         raise RuntimeError('Remote metadata requires explicit consent for this setup session.')
     provider = MacMetadata()
     provider._resolve_origin()
-    if sys.platform == 'darwin':
-        # Server currently describes macOS 10.12.6, rejected by some accounts.
-        # Host description is independent of the provider's provisioned UUID/blob.
-        from local_macos_metadata import LocalMacMetadata
-        provider.info.update(LocalMacMetadata().client_info())
     agent = value(provider.info, 'user_agent')
     # Keep one provider for login AND provisioning; never mix device identities.
     gsa.anisette.get_headers = provider.headers

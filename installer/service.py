@@ -106,9 +106,6 @@ class InstallerService:
         self.session_restore_attempted = False
         # Inspect expiry on launch even before an iPhone/invitation is available.
         self.session_vault.load()
-        if sys.platform == 'darwin':
-            from local_macos_metadata import enable
-            self.mac_metadata = enable(gsa)
 
     def work(self, function):
         if self.working:
@@ -261,11 +258,7 @@ class InstallerService:
         def run():
             self.require_access()
             from ipaside_engine import gsa
-            if sys.platform == 'darwin':
-                method = 'the remote Mac provider you approved' if self.remote_metadata_enabled else "this Mac's local authentication service"
-                self.emit('Signing in directly to Apple using ' + method + '. First-time authentication can take a few minutes...')
-            else:
-                self.emit('Signing in directly to Apple. First-time device authentication can take a few minutes...')
+            self.emit('Signing in directly to Apple. First-time device authentication can take a few minutes...')
             try:
                 self.session_vault.forget()
                 self.saved_session_expiry = None
@@ -315,23 +308,22 @@ class InstallerService:
                 clear = getattr(gsa, '_catter_clear_session', None)
                 if clear is not None:
                     clear()
-                from local_macos_metadata import LocalMetadataError
                 # Apple keeps changing which numeric/HTTP code it rejects anisette data with
                 # (-80045, then HTTP 503, then HTTP 403...), so any failed authentication stage
                 # is eligible for the alternate-provider offer rather than chasing each new code.
-                eligible = isinstance(error, (LocalMetadataError, AuthenticationStageError))
+                eligible = isinstance(error, AuthenticationStageError)
                 if sys.platform in ('win32', 'darwin') and eligible and not self.remote_metadata_enabled:
                     # These exception types contain only fixed stages and numeric codes.
-                    # Keep the native failure visible even when fallback is accepted.
+                    # Keep the failure visible even when the fallback offer is accepted.
                     local_failure = str(error).replace(password, '[redacted]')
                     self.emit(local_failure)
-                    if self.ask_phone_step('Try macOS authentication metadata?',
-                        local_failure + '\n\nAn optional remote Mac metadata provider may help.\n\n'
+                    if self.ask_phone_step('Try an alternate authentication metadata provider?',
+                        local_failure + '\n\nAn optional alternate metadata provider may help.\n\n'
                         'A community macOS metadata server (mac-ani.jkcoxson.com, or an alternate one if it is unreachable) receives a random device identifier, provisioning blobs and your IP address. '
                         'Your Apple email, password, verification code, account token and signing key are never sent to it. '
                         'Apple may list this sign-in as a Mac device in your account. Closing setup clears in-memory data; an optionally saved session remains encrypted until expiry or Sign out. This does not remove that Apple Account entry. '
                         'Metadata is kept only while setup is open.\n\n'
-                        'Continue enables this provider for this session. Then sign in again. Cancel keeps local authentication.'):
+                        'Continue enables this provider for this session. Then sign in again. Cancel keeps the current sign-in method.'):
                         from remote_anisette import enable
                         self.mac_metadata = enable(gsa, consent=True)
                         self.remote_metadata_enabled = True

@@ -91,11 +91,7 @@ if len(candidates) != 1:
 shutil.copy2(candidates[0], backend / 'native/idevice-tools')
 (backend / 'native/idevice-tools').chmod(0o755)
 
-run('clang', '-fobjc-arc', '-framework', 'Foundation', '-framework', 'IOKit',
-    '-mmacosx-version-min=13.0', ROOT / 'installer/macos/LocalMetadata.m',
-    '-o', backend / 'native/catter-local-metadata')
-
-for name in ('backend.py', 'service.py', 'access.py', 'branding.py', 'core.py', 'account_security.py', 'certificates.py', 'renewal.py', 'local_macos_metadata.py', 'remote_anisette.py', 'invitation_store.py', 'session_vault.py'):
+for name in ('backend.py', 'service.py', 'access.py', 'branding.py', 'core.py', 'account_security.py', 'certificates.py', 'renewal.py', 'remote_anisette.py', 'invitation_store.py', 'session_vault.py'):
     shutil.copy2(ROOT / 'installer' / name, backend / name)
 run(sys.executable, ROOT / 'scripts/configure_access.py', backend)
 (backend / 'scripts').mkdir()
@@ -134,7 +130,7 @@ run(python, '-E', '-X', 'utf8', ROOT / 'installer/macos/smoke_test.py', backend)
 run(python, '-E', '-X', 'utf8', '-m', 'unittest', 'discover', '-s', ROOT / 'installer/tests', '-v')
 
 # Fail if either standalone helper still depends on the build machine's paths.
-for binary in (engine / 'vendor/zsign', backend / 'native/idevice-tools', backend / 'native/catter-local-metadata'):
+for binary in (engine / 'vendor/zsign', backend / 'native/idevice-tools'):
     linked = subprocess.check_output(['otool', '-L', str(binary)], text=True)
     for line in linked.splitlines()[1:]:
         dependency = line.strip().split(' (')[0]
